@@ -478,3 +478,141 @@ class ComparisonEngineTests(TestCase):
                 seen_none = True
             elif seen_none:
                 self.fail("Found a non-None difference after a None difference in descending sort!")
+
+
+from rest_framework.test import APITestCase
+from rest_framework import status
+
+
+class APITenantIsolationTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("import_data")
+
+    def test_api_missing_org_returns_400(self):
+        response = self.client.get("/api/disagreements/")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Missing required query parameter 'org'", response.data["error"])
+
+    def test_api_invalid_org_returns_400(self):
+        response = self.client.get("/api/disagreements/?org=ORG-C")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Invalid organization 'ORG-C'", response.data["error"])
+
+    def test_api_invalid_reason_returns_400(self):
+        response = self.client.get("/api/disagreements/?org=ORG-A&reason=INVALID_REASON")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Invalid reason filter 'INVALID_REASON'", response.data["error"])
+
+    def test_api_invalid_sort_returns_400(self):
+        response = self.client.get("/api/disagreements/?org=ORG-A&sort=hack_column")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Invalid sort field 'hack_column'", response.data["error"])
+
+    def test_api_org_a_success_and_summary_counts(self):
+        response = self.client.get("/api/disagreements/?org=ORG-A")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.data
+        self.assertEqual(data["org_id"], "ORG-A")
+        self.assertEqual(data["total_disagreements"], 7)
+        self.assertEqual(len(data["results"]), 7)
+
+        # Verify summary breakdown matches results
+        summary = data["summary"]
+        self.assertEqual(summary["MISSING_IN_B"], 1)
+        self.assertEqual(summary["ORPHAN_IN_B"], 1)
+        self.assertEqual(summary["DUPLICATE_IN_B"], 1)
+        self.assertEqual(summary["VALUE_MISMATCH"], 3)
+        self.assertEqual(summary["LOCATION_MISMATCH"], 1)
+        self.assertEqual(summary["DATE_MISMATCH"], 0)
+        self.assertEqual(summary["VOIDED_RECORD"], 0)
+
+        # Verify all locations belong to ORG-A
+        org_a_locations = {"LOC-101", "LOC-102", "LOC-103"}
+        for item in data["results"]:
+            self.assertIn(item["location"], org_a_locations)
+
+    def test_api_org_b_success_and_summary_counts(self):
+        response = self.client.get("/api/disagreements/?org=ORG-B")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.data
+        self.assertEqual(data["org_id"], "ORG-B")
+        self.assertEqual(data["total_disagreements"], 6)
+        self.assertEqual(len(data["results"]), 6)
+
+        summary = data["summary"]
+        self.assertEqual(summary["MISSING_IN_B"], 1)
+        self.assertEqual(summary["VALUE_MISMATCH"], 2)
+        self.assertEqual(summary["LOCATION_MISMATCH"], 1)
+        self.assertEqual(summary["DATE_MISMATCH"], 1)
+        self.assertEqual(summary["VOIDED_RECORD"], 1)
+
+        org_b_locations = {"LOC-201", "LOC-202"}
+        for item in data["results"]:
+            self.assertIn(item["location"], org_b_locations)
+
+    def test_api_summary_preserved_when_reason_filtered(self):
+        # When filtering by reason, summary and total_disagreements must reflect total org state,
+        # but results must only contain the filtered reason.
+        response = self.client.get("/api/disagreements/?org=ORG-A&reason=VALUE_MISMATCH")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.data
+
+        self.assertEqual(data["total_disagreements"], 7)  # Preserved!
+        self.assertEqual(data["summary"]["VALUE_MISMATCH"], 3)  # Preserved!
+        self.assertEqual(len(data["results"]), 3)  # Filtered!
+        for item in data["results"]:
+            self.assertEqual(item["reason"], "VALUE_MISMATCH")
+
+    def test_api_sorting_supported_fields(self):
+        # Test descending sorting by difference
+        response = self.client.get("/api/disagreements/?org=ORG-A&sort=-difference")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        results = response.data["results"]
+
+        diffs = [Decimal(r["difference"]) for r in results if r["difference"] is not None]
+        self.assertEqual(diffs, sorted(diffs, reverse=True))
+
+        # Test ascending sorting by difference
+        response_asc = self.client.get("/api/disagreements/?org=ORG-A&sort=difference")
+        self.assertEqual(response_asc.status_code, status.HTTP_200_OK)
+        results_asc = response_asc.data["results"]
+        diffs_asc = [Decimal(r["difference"]) for r in results_asc if r["difference"] is not None]
+        self.assertEqual(diffs_asc, sorted(diffs_asc))
+
+    def test_api_cross_tenant_rec_1077_masking_org_a(self):
+        # ORG-A requesting REC-1077 via HTTP
+        response = self.client.get("/api/disagreements/?org=ORG-A&reason=LOCATION_MISMATCH")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        results = response.data["results"]
+        rec_1077 = next(r for r in results if r["record_id"] == "REC-1077")
+
+        self.assertEqual(rec_1077["location"], "LOC-102")
+        self.assertIn("[EXTERNAL_LOCATION]", rec_1077["details"])
+        # Crucial check: LOC-201 must not appear anywhere in the serialized item
+        self.assertNotIn("LOC-201", str(rec_1077))
+
+    def test_api_cross_tenant_rec_1077_masking_org_b(self):
+        # ORG-B requesting REC-1077 via HTTP
+        response = self.client.get("/api/disagreements/?org=ORG-B&reason=LOCATION_MISMATCH")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        results = response.data["results"]
+        rec_1077 = next(r for r in results if r["record_id"] == "REC-1077")
+
+        self.assertEqual(rec_1077["location"], "LOC-201")
+        self.assertIn("[EXTERNAL_LOCATION]", rec_1077["details"])
+        # Crucial check: LOC-102 must not appear anywhere in the serialized item
+        self.assertNotIn("LOC-102", str(rec_1077))
+
+    def test_api_strict_zero_leakage_in_entire_payload(self):
+        # Serialize entire JSON response to string and verify no foreign location IDs exist
+        response_a = self.client.get("/api/disagreements/?org=ORG-A")
+        payload_a_str = response_a.content.decode("utf-8")
+        self.assertNotIn("LOC-201", payload_a_str)
+        self.assertNotIn("LOC-202", payload_a_str)
+
+        response_b = self.client.get("/api/disagreements/?org=ORG-B")
+        payload_b_str = response_b.content.decode("utf-8")
+        self.assertNotIn("LOC-101", payload_b_str)
+        self.assertNotIn("LOC-102", payload_b_str)
+        self.assertNotIn("LOC-103", payload_b_str)

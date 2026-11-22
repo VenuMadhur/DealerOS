@@ -1,5 +1,6 @@
 from django.urls import path
+from .views import DisagreementListView
 
-# API routing will be registered here in Stage 9
 urlpatterns = [
+    path("disagreements/", DisagreementListView.as_view(), name="disagreement-list"),
 ]

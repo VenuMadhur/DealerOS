@@ -71,7 +71,7 @@ DealerOS/
 
 ## 4. Step-by-Step Setup Instructions
 
-Follow these exact steps to set up and run DealerOS locally from a fresh clone.
+Follow these exact steps to set up and run DealerOS locally. These commands have been verified in the local project workspace. (Verification from a fresh Git clone will be performed once the GitHub repository is configured in the subsequent stage.)
 
 ### Prerequisites
 - Python 3.11+ installed (`python --version`)
@@ -162,11 +162,15 @@ Open your browser and navigate to:
 http://localhost:5173
 ```
 
+> **Note on Development Server**: `npm run dev` starts a continuously running Vite development server with Hot Module Replacement (HMR). Keep this terminal active while interacting with the dashboard.
+
 ---
 
 ### Step 6: Build Frontend for Production (Optional)
 
 To verify the production build of the React application:
+
+> **Important**: Because `npm run dev` in Step 5 runs continuously in its terminal, either open a **third terminal window** to execute `npm run build`, or press `Ctrl + C` in the frontend terminal to stop the development server before running the build command.
 
 ```bash
 cd frontend
@@ -291,5 +295,5 @@ In accordance with Section 13 of the assessment guidelines:
   - Specified business requirements, dataset anomalies (e.g., `REC-1055` split, `REC-1042` duplicate, `REC-1077` cross-tenant masking, `REC-1019` voided record).
   - Validated all 45 automated pytest tests and terminal command outputs.
   - Inspected the source code, component hierarchy, and database schemas.
-- **Verification**: Every feature was independently verified through automated pytest test suites, database row count audits, SHA-256 hash checks on original CSV files, and live browser testing.
+- **Verification**: Every feature was verified locally in the project workspace through automated pytest test suites, database row count audits, SHA-256 hash checks on original CSV files, and live browser testing. Fresh-clone verification from an external GitHub repository remains pending until the remote repository is created and pushed in the subsequent stage.
 - **Deployment Status**: The project runs locally in a self-contained development environment. No external GitHub repository or cloud deployment has been configured.

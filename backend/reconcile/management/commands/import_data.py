@@ -41,7 +41,7 @@ class Command(BaseCommand):
                 sys_b_stats = self.import_system_b(sys_b_file)
         except Exception as e:
             self.stderr.write(self.style.ERROR(f"\nImport aborted! Transaction rolled back due to error: {e}"))
-            raise e
+            raise
 
         # Final Verification & Summary
         self.stdout.write(self.style.SUCCESS("\n=========================================="))

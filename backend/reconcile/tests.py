@@ -143,7 +143,7 @@ class ComparisonEngineTests(TestCase):
     def test_split_entry_with_missing_value_not_allowed(self):
         # Construct synthetic split with one None value: cannot validate split
         loc = Location.objects.get(location_id="LOC-101")
-        a = SystemARecord.objects.create(
+        SystemARecord.objects.create(
             record_id="REC-SPLIT-FAIL",
             location=loc,
             event_date="2026-01-01",
@@ -176,6 +176,85 @@ class ComparisonEngineTests(TestCase):
         split_fail = [r for r in results if r["record_id"] == "REC-SPLIT-FAIL"]
         self.assertEqual(len(split_fail), 1)
         self.assertIn("blank/missing values", split_fail[0]["details"])
+
+    def test_valid_split_with_location_mismatch(self):
+        # Even if values sum up, an entry with mismatched location MUST be flagged as LOCATION_MISMATCH
+        loc_a = Location.objects.get(location_id="LOC-101")
+        loc_other = Location.objects.get(location_id="LOC-102")
+        SystemARecord.objects.create(
+            record_id="REC-SPLIT-LOC",
+            location=loc_a,
+            event_date="2026-01-01",
+            category_code="CAT-01",
+            base_value=Decimal("100.00"),
+            adjustment=Decimal("0.00"),
+            total_value=Decimal("100.00"),
+            state="CONFIRMED",
+        )
+        SystemBEntry.objects.create(
+            entry_id="ENT/SPLIT-LOC-1",
+            record_ref="REC-SPLIT-LOC",
+            record_ref_raw="REC-SPLIT-LOC",
+            location=loc_a,
+            recorded_on="2026-01-01",
+            value=Decimal("60.00"),
+            value_raw="60.00",
+        )
+        SystemBEntry.objects.create(
+            entry_id="ENT/SPLIT-LOC-2",
+            record_ref="REC-SPLIT-LOC",
+            record_ref_raw="REC-SPLIT-LOC",
+            location=loc_other,  # Different location!
+            recorded_on="2026-01-01",
+            value=Decimal("40.00"),
+            value_raw="40.00",
+        )
+
+        results = reconcile_for_org("ORG-A")
+        # Must NOT be flagged as DUPLICATE_IN_B
+        self.assertFalse(any(r["record_id"] == "REC-SPLIT-LOC" and r["reason"] == "DUPLICATE_IN_B" for r in results))
+        # Must be flagged as LOCATION_MISMATCH for ENT/SPLIT-LOC-2
+        loc_mismatch = [r for r in results if r["record_id"] == "REC-SPLIT-LOC" and r["reason"] == "LOCATION_MISMATCH"]
+        self.assertEqual(len(loc_mismatch), 1)
+        self.assertIn("LOC-102", loc_mismatch[0]["details"])
+
+    def test_valid_split_with_date_mismatch(self):
+        # Even if values sum up, an entry with mismatched date MUST be flagged as DATE_MISMATCH
+        loc_a = Location.objects.get(location_id="LOC-101")
+        SystemARecord.objects.create(
+            record_id="REC-SPLIT-DATE",
+            location=loc_a,
+            event_date="2026-01-01",
+            category_code="CAT-01",
+            base_value=Decimal("100.00"),
+            adjustment=Decimal("0.00"),
+            total_value=Decimal("100.00"),
+            state="CONFIRMED",
+        )
+        SystemBEntry.objects.create(
+            entry_id="ENT/SPLIT-DATE-1",
+            record_ref="REC-SPLIT-DATE",
+            record_ref_raw="REC-SPLIT-DATE",
+            location=loc_a,
+            recorded_on="2026-01-01",
+            value=Decimal("50.00"),
+            value_raw="50.00",
+        )
+        SystemBEntry.objects.create(
+            entry_id="ENT/SPLIT-DATE-2",
+            record_ref="REC-SPLIT-DATE",
+            record_ref_raw="REC-SPLIT-DATE",
+            location=loc_a,
+            recorded_on="2026-01-05",  # Different date!
+            value=Decimal("50.00"),
+            value_raw="50.00",
+        )
+
+        results = reconcile_for_org("ORG-A")
+        self.assertFalse(any(r["record_id"] == "REC-SPLIT-DATE" and r["reason"] == "DUPLICATE_IN_B" for r in results))
+        date_mismatch = [r for r in results if r["record_id"] == "REC-SPLIT-DATE" and r["reason"] == "DATE_MISMATCH"]
+        self.assertEqual(len(date_mismatch), 1)
+        self.assertIn("2026-01-05", date_mismatch[0]["details"])
 
     def test_value_mismatch_base_value_recorded(self):
         # REC-1003 in ORG-B: System A total=121388.01, System B recorded base_value 94834.38
@@ -216,7 +295,36 @@ class ComparisonEngineTests(TestCase):
         item = next(r for r in results if r["record_id"] == "REC-1019")
         self.assertEqual(item["record_id"], "REC-1019")
         self.assertEqual(item["a_value"], "57092.35")
+        self.assertEqual(item["b_value"], "57092.35")
         self.assertIn("VOIDED in System A", item["details"])
+
+    def test_voided_record_with_zero_b_value_sum(self):
+        # A VOIDED record with B sum equal to Decimal("0.00") must return "0.00", NOT None
+        loc_b = Location.objects.get(location_id="LOC-201")
+        SystemARecord.objects.create(
+            record_id="REC-VOID-ZERO",
+            location=loc_b,
+            event_date="2026-01-01",
+            category_code="CAT-01",
+            base_value=Decimal("50.00"),
+            adjustment=Decimal("0.00"),
+            total_value=Decimal("50.00"),
+            state="VOIDED",
+        )
+        SystemBEntry.objects.create(
+            entry_id="ENT/VOID-ZERO-1",
+            record_ref="REC-VOID-ZERO",
+            record_ref_raw="REC-VOID-ZERO",
+            location=loc_b,
+            recorded_on="2026-01-01",
+            value=Decimal("0.00"),  # Legit zero value
+            value_raw="0.00",
+        )
+
+        results = reconcile_for_org("ORG-B", reason_filter="VOIDED_RECORD")
+        void_zero = next(r for r in results if r["record_id"] == "REC-VOID-ZERO")
+        self.assertEqual(void_zero["b_value"], "0.00")
+        self.assertIsNotNone(void_zero["b_value"])
 
     def test_cross_tenant_rec_1077_from_org_a_perspective(self):
         # REC-1077: System A is at LOC-102 (ORG-A). System B is at LOC-201 (ORG-B).
@@ -251,13 +359,77 @@ class ComparisonEngineTests(TestCase):
         self.assertNotIn("LOC-102", item["details"])
         self.assertNotIn("LOC-102", item["location"])
 
+    def test_cross_tenant_date_mismatch_from_both_perspectives(self):
+        # Create a synthetic cross-tenant record where date also differs:
+        # System A at LOC-101 (ORG-A), date 2026-02-01
+        # System B at LOC-201 (ORG-B), date 2026-02-05
+        loc_a = Location.objects.get(location_id="LOC-101")
+        loc_b = Location.objects.get(location_id="LOC-201")
+        SystemARecord.objects.create(
+            record_id="REC-CROSS-DATE",
+            location=loc_a,
+            event_date="2026-02-01",
+            category_code="CAT-01",
+            base_value=Decimal("200.00"),
+            adjustment=Decimal("0.00"),
+            total_value=Decimal("200.00"),
+            state="CONFIRMED",
+        )
+        SystemBEntry.objects.create(
+            entry_id="ENT/CROSS-DATE",
+            record_ref="REC-CROSS-DATE",
+            record_ref_raw="REC-CROSS-DATE",
+            location=loc_b,
+            recorded_on="2026-02-05",
+            value=Decimal("200.00"),
+            value_raw="200.00",
+        )
+
+        # From ORG-A perspective: both LOCATION_MISMATCH and DATE_MISMATCH
+        res_a_loc = reconcile_for_org("ORG-A", reason_filter="LOCATION_MISMATCH")
+        self.assertTrue(any(r["record_id"] == "REC-CROSS-DATE" for r in res_a_loc))
+        res_a_date = reconcile_for_org("ORG-A", reason_filter="DATE_MISMATCH")
+        self.assertTrue(any(r["record_id"] == "REC-CROSS-DATE" for r in res_a_date))
+
+        # From ORG-B perspective: both LOCATION_MISMATCH and DATE_MISMATCH
+        res_b_loc = reconcile_for_org("ORG-B", reason_filter="LOCATION_MISMATCH")
+        self.assertTrue(any(r["record_id"] == "REC-CROSS-DATE" for r in res_b_loc))
+        res_b_date = reconcile_for_org("ORG-B", reason_filter="DATE_MISMATCH")
+        self.assertTrue(any(r["record_id"] == "REC-CROSS-DATE" for r in res_b_date))
+
+    def test_no_external_location_leakage_in_any_field(self):
+        # Strict security test: ensure ORG-B location IDs never appear anywhere in ORG-A responses,
+        # and ORG-A location IDs never appear anywhere in ORG-B responses.
+        results_a = reconcile_for_org("ORG-A")
+        org_b_forbidden_ids = ["LOC-201", "LOC-202"]
+        for r in results_a:
+            for field, val in r.items():
+                val_str = str(val)
+                for forbidden in org_b_forbidden_ids:
+                    self.assertNotIn(
+                        forbidden,
+                        val_str,
+                        f"Leak detected in ORG-A response! Field '{field}' contains '{forbidden}'"
+                    )
+
+        results_b = reconcile_for_org("ORG-B")
+        org_a_forbidden_ids = ["LOC-101", "LOC-102", "LOC-103"]
+        for r in results_b:
+            for field, val in r.items():
+                val_str = str(val)
+                for forbidden in org_a_forbidden_ids:
+                    self.assertNotIn(
+                        forbidden,
+                        val_str,
+                        f"Leak detected in ORG-B response! Field '{field}' contains '{forbidden}'"
+                    )
+
     def test_tenant_isolation_org_a(self):
         # ORG-A must NEVER see records owned exclusively by ORG-B locations
         results = reconcile_for_org("ORG-A")
         org_a_locations = {"LOC-101", "LOC-102", "LOC-103"}
         for r in results:
             self.assertIn(r["location"], org_a_locations)
-            # Verify ORG-B exclusive records are not present
             self.assertNotIn(r["record_id"], ["REC-1003", "REC-1009", "REC-1019", "REC-1050", "REC-1061"])
 
     def test_tenant_isolation_org_b(self):
@@ -266,7 +438,6 @@ class ComparisonEngineTests(TestCase):
         org_b_locations = {"LOC-201", "LOC-202"}
         for r in results:
             self.assertIn(r["location"], org_b_locations)
-            # Verify ORG-A exclusive records are not present
             self.assertNotIn(r["record_id"], ["REC-1015", "REC-1027", "REC-1042", "REC-1064", "REC-1088", "REC-1999"])
 
     def test_invalid_organization_raises_error(self):
@@ -275,14 +446,35 @@ class ComparisonEngineTests(TestCase):
         with self.assertRaises(ValueError):
             reconcile_for_org("")
 
-    def test_sorting_by_difference(self):
-        # Test descending sorting by difference
-        results = reconcile_for_org("ORG-A", sort_field="-difference")
-        # Items with numeric difference should come first in descending order
-        diffs = [Decimal(r["difference"]) for r in results if r["difference"] is not None]
-        self.assertEqual(diffs, sorted(diffs, reverse=True))
+    def test_invalid_reason_filter_raises_error(self):
+        with self.assertRaises(ValueError) as ctx:
+            reconcile_for_org("ORG-A", reason_filter="INVALID_REASON")
+        self.assertIn("Invalid reason filter", str(ctx.exception))
 
-        # None values should be placed at the end
-        none_items = [r for r in results if r["difference"] is None]
-        for r in none_items:
-            self.assertIsNone(r["difference"])
+    def test_ascending_sorting_with_none_values(self):
+        # None values must consistently appear at the end for ascending sort
+        results = reconcile_for_org("ORG-A", sort_field="difference")
+        non_none_diffs = [Decimal(r["difference"]) for r in results if r["difference"] is not None]
+        self.assertEqual(non_none_diffs, sorted(non_none_diffs))
+
+        # Check that all None values appear strictly AFTER non-None values
+        seen_none = False
+        for r in results:
+            if r["difference"] is None:
+                seen_none = True
+            elif seen_none:
+                self.fail("Found a non-None difference after a None difference in ascending sort!")
+
+    def test_descending_sorting_with_none_values(self):
+        # None values must consistently appear at the end for descending sort as well!
+        results = reconcile_for_org("ORG-A", sort_field="-difference")
+        non_none_diffs = [Decimal(r["difference"]) for r in results if r["difference"] is not None]
+        self.assertEqual(non_none_diffs, sorted(non_none_diffs, reverse=True))
+
+        # Check that all None values appear strictly AFTER non-None values
+        seen_none = False
+        for r in results:
+            if r["difference"] is None:
+                seen_none = True
+            elif seen_none:
+                self.fail("Found a non-None difference after a None difference in descending sort!")

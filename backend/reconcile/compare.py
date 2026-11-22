@@ -4,6 +4,15 @@ from django.db.models import Q
 from reconcile.models import Location, SystemARecord, SystemBEntry
 
 VALID_ORGS = {"ORG-A", "ORG-B"}
+VALID_REASONS = {
+    "MISSING_IN_B",
+    "ORPHAN_IN_B",
+    "DUPLICATE_IN_B",
+    "VALUE_MISMATCH",
+    "LOCATION_MISMATCH",
+    "DATE_MISMATCH",
+    "VOIDED_RECORD",
+}
 MASKED_EXTERNAL_LOCATION = "[EXTERNAL_LOCATION]"
 
 
@@ -19,15 +28,23 @@ def reconcile_for_org(
     1. Organization ownership is strictly determined by Location.org_id.
     2. Only data owned by or relevant to the requesting org_id is retrieved.
     3. Cross-tenant cases (e.g. REC-1077 where System A is in ORG-A and System B is in ORG-B):
-       - Visible to both organizations as a LOCATION_MISMATCH.
+       - Visible to both organizations as a LOCATION_MISMATCH (and DATE_MISMATCH if dates differ).
        - The other organization's internal location ID is NEVER disclosed;
          it is masked as '[EXTERNAL_LOCATION]' in both location and details.
     4. Separate disagreement items are produced for separate reasons.
-    5. Legitimate splits (sum(B) == A.total_value) are exempt from DUPLICATE_IN_B.
+    5. Legitimate splits (sum(B) == A.total_value) are exempt from DUPLICATE_IN_B,
+       but location and date checks still apply to each split entry independently.
+    6. Missing monetary values (None) are never treated as zero.
+    7. Sorting ensures None values consistently appear at the end for both ascending and descending.
     """
     if not org_id or org_id not in VALID_ORGS:
         raise ValueError(
             f"Invalid organization '{org_id}'. Valid organizations are: {', '.join(sorted(VALID_ORGS))}"
+        )
+
+    if reason_filter and reason_filter not in VALID_REASONS:
+        raise ValueError(
+            f"Invalid reason filter '{reason_filter}'. Valid reasons are: {', '.join(sorted(VALID_REASONS))}"
         )
 
     disagreements: List[Dict[str, Any]] = []
@@ -73,15 +90,15 @@ def reconcile_for_org(
             continue
 
         # Check 2: VOIDED_RECORD
-        # System A state is VOIDED and corresponding System B entries exist
         if a.state == "VOIDED":
-            b_known_sum = sum(b.value for b in b_list if b.value is not None)
+            b_known_vals = [b.value for b in b_list if b.value is not None]
+            b_val_display = str(sum(b_known_vals)) if b_known_vals else None
             disagreements.append({
                 "record_id": a.record_id,
                 "reason": "VOIDED_RECORD",
                 "location": a.location_id,
                 "a_value": str(a.total_value),
-                "b_value": str(b_known_sum) if b_known_sum else None,
+                "b_value": b_val_display,
                 "difference": None,
                 "details": f"Transaction is VOIDED in System A, but {len(b_list)} active entry(s) exist in System B",
                 "a_date": str(a.event_date),
@@ -91,7 +108,6 @@ def reconcile_for_org(
 
         # Check 3: Value, Split, and Duplicate Checks
         if len(b_list) > 1:
-            # Check if any entry has missing/blank value
             has_blank_value = any(b.value is None for b in b_list)
             if has_blank_value:
                 # Missing amounts cannot be treated as zero or used to validate a split
@@ -114,7 +130,6 @@ def reconcile_for_org(
                     # Do NOT flag as DUPLICATE_IN_B or VALUE_MISMATCH.
                     pass
                 else:
-                    # Multiple entries do not sum to total -> DUPLICATE_IN_B
                     diff = abs(a.total_value - b_sum)
                     disagreements.append({
                         "record_id": a.record_id,
@@ -162,7 +177,6 @@ def reconcile_for_org(
         # Check 4: Location check for EVERY B entry (including split entries)
         for b in b_list:
             if b.location_id != a.location_id:
-                # Mask location if it belongs to another organization
                 b_loc_display = (
                     b.location_id if b.location.org_id == org_id else MASKED_EXTERNAL_LOCATION
                 )
@@ -197,13 +211,10 @@ def reconcile_for_org(
                     "b_entries": [b.entry_id],
                 })
 
-    # 4. Check System B entries located at this tenant's locations
-    #    (a) Orphan entries (record_ref does not exist in any SystemARecord)
-    #    (b) Cross-tenant entries (System B is at this tenant, but System A belongs to another org)
+    # 4. Check System B entries located at this tenant's locations (Orphans & Cross-tenant)
     tenant_b_entries = [b for b in relevant_b_entries if b.location.org_id == org_id]
 
     for b in tenant_b_entries:
-        # Check if record_ref exists in System A anywhere in the database
         matching_a = SystemARecord.objects.filter(record_id=b.record_ref).select_related("location").first()
 
         if matching_a is None:
@@ -221,10 +232,12 @@ def reconcile_for_org(
                 "b_entries": [b.entry_id],
             })
         elif matching_a.location.org_id != org_id:
-            # Cross-tenant case viewed from System B's organization:
+            # Cross-tenant case from System B's organization perspective:
             # System B is at this tenant's location, but System A belongs to an external organization.
             # Mask System A's location to prevent leaking external location IDs!
             diff = abs(matching_a.total_value - b.value) if b.value is not None else None
+            
+            # Cross-tenant Location Mismatch
             disagreements.append({
                 "record_id": b.record_ref,
                 "reason": "LOCATION_MISMATCH",
@@ -238,28 +251,40 @@ def reconcile_for_org(
                 "b_entries": [b.entry_id],
             })
 
+            # Cross-tenant Date Mismatch (checked independently!)
+            if b.recorded_on != matching_a.event_date:
+                disagreements.append({
+                    "record_id": b.record_ref,
+                    "reason": "DATE_MISMATCH",
+                    "location": b.location_id,
+                    "a_value": str(matching_a.total_value),
+                    "b_value": str(b.value) if b.value is not None else None,
+                    "difference": str(diff) if diff is not None else None,
+                    "details": f"Date mismatch: System B entry {b.entry_id} was recorded on {b.recorded_on}, System A event date is {matching_a.event_date}",
+                    "a_date": str(matching_a.event_date),
+                    "b_date": str(b.recorded_on),
+                    "b_entries": [b.entry_id],
+                })
+
     # 5. Apply reason filtering if specified
     if reason_filter:
         disagreements = [d for d in disagreements if d["reason"] == reason_filter]
 
-    # 6. Apply sorting if specified
+    # 6. Apply sorting if specified (guaranteeing None values consistently appear last)
     if sort_field:
         reverse = sort_field.startswith("-")
         clean_field = sort_field.lstrip("-")
 
-        def get_sort_key(item: Dict[str, Any]):
-            val = item.get(clean_field)
-            if clean_field in ("difference", "a_value", "b_value"):
-                if val is None:
-                    # Place None values at the end regardless of direction
-                    return (1, Decimal(0))
-                try:
-                    return (0, Decimal(val))
-                except Exception:
-                    return (0, Decimal(0))
-            # Text fields sorting (e.g. record_id, reason, location)
-            return (0, val or "")
+        # Separate items with non-None values from items with None values
+        non_none_items = [d for d in disagreements if d.get(clean_field) is not None]
+        none_items = [d for d in disagreements if d.get(clean_field) is None]
 
-        disagreements.sort(key=get_sort_key, reverse=reverse)
+        if clean_field in ("difference", "a_value", "b_value"):
+            non_none_items.sort(key=lambda d: Decimal(str(d[clean_field])), reverse=reverse)
+        else:
+            non_none_items.sort(key=lambda d: str(d.get(clean_field, "")), reverse=reverse)
+
+        # None items are ALWAYS appended to the end, for both ascending and descending sorts
+        disagreements = non_none_items + none_items
 
     return disagreements

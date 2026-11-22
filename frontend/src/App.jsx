@@ -96,12 +96,12 @@ function App() {
   const [selectedOrg, setSelectedOrg] = useState('ORG-A');
   const [selectedReason, setSelectedReason] = useState('');
   const [selectedSort, setSelectedSort] = useState('-difference');
-  const [data, setData] = useState(INITIAL_DEMO_DATA);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const handleOrgChange = (newOrg) => {
     setSelectedOrg(newOrg);
+    setSelectedReason('');
   };
 
   const handleReasonChange = (newReason) => {
@@ -117,10 +117,13 @@ function App() {
     setSelectedSort('-difference');
   };
 
-  // Filter results for Stage 11 preview (Stage 12 replaces this with live API query)
-  const displayResults = selectedReason
-    ? data.results.filter((r) => r.reason === selectedReason)
-    : data.results;
+  // Only ORG-A has static demonstration data configured in Stage 11
+  const displayResults =
+    selectedOrg === 'ORG-A'
+      ? selectedReason
+        ? INITIAL_DEMO_DATA.results.filter((r) => r.reason === selectedReason)
+        : INITIAL_DEMO_DATA.results
+      : [];
 
   return (
     <div className="dashboard-layout">
@@ -131,7 +134,9 @@ function App() {
         <div className="demo-indicator-banner">
           <span className="demo-indicator-tag">Stage 11 Preview</span>
           <span className="demo-indicator-text">
-            Displaying verified static demonstration data. Live Django REST API integration pending for Stage 12.
+            {selectedOrg === 'ORG-A'
+              ? 'Displaying verified static demonstration data for ORG-A. Live Django REST API integration pending for Stage 12.'
+              : 'Stage 11 UI Preview mode. Live multi-tenant API integration will load ORG-B data in Stage 12.'}
           </span>
         </div>
 
@@ -154,20 +159,32 @@ function App() {
           onResetFilters={handleResetFilters}
         />
 
-        <SummaryCards
-          totalDisagreements={data.total_disagreements}
-          summary={data.summary}
-          selectedReason={selectedReason}
-          onSelectReason={handleReasonChange}
-        />
+        {selectedOrg === 'ORG-A' ? (
+          <>
+            <SummaryCards
+              totalDisagreements={INITIAL_DEMO_DATA.total_disagreements}
+              summary={INITIAL_DEMO_DATA.summary}
+              selectedReason={selectedReason}
+              onSelectReason={handleReasonChange}
+            />
 
-        <DisagreementTable
-          results={displayResults}
-          loading={loading}
-          selectedSort={selectedSort}
-          onSortChange={handleSortChange}
-          onClearFilter={() => setSelectedReason('')}
-        />
+            <DisagreementTable
+              results={displayResults}
+              loading={loading}
+              selectedSort={selectedSort}
+              onSortChange={handleSortChange}
+              onClearFilter={() => setSelectedReason('')}
+            />
+          </>
+        ) : (
+          <div className="preview-placeholder-card">
+            <div className="preview-placeholder-icon">ℹ️</div>
+            <h3 className="preview-placeholder-title">ORG-B Preview</h3>
+            <p className="preview-placeholder-message">
+              ORG-B preview data is not configured. Live organization-specific data will be available in Stage 12.
+            </p>
+          </div>
+        )}
       </main>
     </div>
   );

@@ -163,6 +163,40 @@ body {
   align-items: center;
 }
 
+/* ORG-B Preview Placeholder */
+.preview-placeholder-card {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 56px 24px;
+  text-align: center;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.preview-placeholder-icon {
+  font-size: 36px;
+  margin-bottom: 4px;
+}
+
+.preview-placeholder-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-main);
+  margin: 0;
+}
+
+.preview-placeholder-message {
+  font-size: 14px;
+  color: var(--text-muted);
+  max-width: 500px;
+  line-height: 1.5;
+  margin: 0;
+}
+
 .btn-retry {
   background-color: #ef4444;
   color: #ffffff;
@@ -371,20 +405,44 @@ body {
   white-space: nowrap;
 }
 
-.sortable-th {
+.th-sort-btn {
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  font-weight: inherit;
+  font-size: inherit;
   cursor: pointer;
-  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  margin: -4px -8px;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.sortable-th:hover {
-  background-color: #f1f5f9;
+.th-sort-btn:hover {
+  background-color: #e2e8f0;
+  color: var(--primary);
+}
+
+.th-sort-btn.text-right {
+  justify-content: flex-end;
+}
+
+.th-sort-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  background-color: #e2e8f0;
   color: var(--primary);
 }
 
 .sort-indicator {
   font-size: 11px;
-  margin-left: 4px;
+  margin-left: 2px;
 }
 
 .sort-indicator.active {
@@ -393,7 +451,7 @@ body {
 }
 
 .sort-indicator.inactive {
-  color: #cbd5e1;
+  color: #94a3b8;
 }
 
 .disagreements-table td {

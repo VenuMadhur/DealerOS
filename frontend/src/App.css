@@ -121,36 +121,6 @@ body {
   gap: 24px;
 }
 
-/* Demo Indicator Banner */
-.demo-indicator-banner {
-  background-color: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1e40af;
-  padding: 10px 16px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-}
-
-.demo-indicator-tag {
-  background-color: var(--primary);
-  color: #ffffff;
-  padding: 3px 8px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  white-space: nowrap;
-}
-
-.demo-indicator-text {
-  color: #1e3a8a;
-  font-weight: 500;
-}
-
 /* Error Banner */
 .error-banner {
   background-color: #fef2f2;
@@ -161,51 +131,36 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
 }
 
-/* ORG-B Preview Placeholder */
-.preview-placeholder-card {
-  background-color: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 56px 24px;
-  text-align: center;
-  box-shadow: var(--shadow-sm);
+.error-content {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
 }
 
-.preview-placeholder-icon {
-  font-size: 36px;
-  margin-bottom: 4px;
-}
-
-.preview-placeholder-title {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--text-main);
-  margin: 0;
-}
-
-.preview-placeholder-message {
-  font-size: 14px;
-  color: var(--text-muted);
-  max-width: 500px;
-  line-height: 1.5;
-  margin: 0;
+.error-icon {
+  font-size: 16px;
 }
 
 .btn-retry {
   background-color: #ef4444;
   color: #ffffff;
   border: none;
-  padding: 6px 14px;
+  padding: 8px 16px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.btn-retry:hover {
+  background-color: #dc2626;
 }
 
 /* Filter Bar */

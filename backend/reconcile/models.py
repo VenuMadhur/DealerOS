@@ -25,7 +25,7 @@ class SystemARecord(models.Model):
     record_id = models.CharField(max_length=30, primary_key=True)
     location = models.ForeignKey(
         Location,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="system_a_records",
         db_column="location_id"
     )
@@ -55,11 +55,11 @@ class SystemBEntry(models.Model):
     4. Both raw and cleaned versions of reference and value are preserved.
     """
     entry_id = models.CharField(max_length=30, primary_key=True)
-    record_ref_raw = models.CharField(max_length=50)
+    record_ref_raw = models.CharField(max_length=50, blank=True)
     record_ref = models.CharField(max_length=30, db_index=True)
     location = models.ForeignKey(
         Location,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="system_b_entries",
         db_column="location_id"
     )

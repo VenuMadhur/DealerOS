@@ -56,7 +56,7 @@ class SystemBEntry(models.Model):
     """
     entry_id = models.CharField(max_length=30, primary_key=True)
     record_ref_raw = models.CharField(max_length=50, blank=True)
-    record_ref = models.CharField(max_length=30, db_index=True)
+    record_ref = models.CharField(max_length=30, blank=True, db_index=True)
     location = models.ForeignKey(
         Location,
         on_delete=models.PROTECT,

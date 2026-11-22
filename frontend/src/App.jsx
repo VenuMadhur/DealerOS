@@ -127,6 +127,14 @@ function App() {
       <Header selectedOrg={selectedOrg} />
 
       <main className="dashboard-content">
+        {/* Stage 11 Demo Data Indicator */}
+        <div className="demo-indicator-banner">
+          <span className="demo-indicator-tag">Stage 11 Preview</span>
+          <span className="demo-indicator-text">
+            Displaying verified static demonstration data. Live Django REST API integration pending for Stage 12.
+          </span>
+        </div>
+
         {error && (
           <div className="error-banner">
             <span className="error-text">Error: {error}</span>

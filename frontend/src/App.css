@@ -121,6 +121,36 @@ body {
   gap: 24px;
 }
 
+/* Demo Indicator Banner */
+.demo-indicator-banner {
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  padding: 10px 16px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.demo-indicator-tag {
+  background-color: var(--primary);
+  color: #ffffff;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.demo-indicator-text {
+  color: #1e3a8a;
+  font-weight: 500;
+}
+
 /* Error Banner */
 .error-banner {
   background-color: #fef2f2;
@@ -339,6 +369,31 @@ body {
   padding: 12px 18px;
   border-bottom: 1px solid var(--border-color);
   white-space: nowrap;
+}
+
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sortable-th:hover {
+  background-color: #f1f5f9;
+  color: var(--primary);
+}
+
+.sort-indicator {
+  font-size: 11px;
+  margin-left: 4px;
+}
+
+.sort-indicator.active {
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.sort-indicator.inactive {
+  color: #cbd5e1;
 }
 
 .disagreements-table td {

@@ -42,7 +42,42 @@ const formatReasonLabel = (reason) => {
   return reason.replace(/_/g, ' ');
 };
 
-function DisagreementTable({ results = [], loading = false, onClearFilter }) {
+function DisagreementTable({
+  results = [],
+  loading = false,
+  selectedSort = '-difference',
+  onSortChange,
+  onClearFilter,
+}) {
+  const handleHeaderClick = (field) => {
+    if (!onSortChange) return;
+
+    // Toggle logic: If currently selected, flip direction; otherwise pick appropriate initial direction
+    if (selectedSort === field) {
+      onSortChange(`-${field}`);
+    } else if (selectedSort === `-${field}`) {
+      onSortChange(field);
+    } else {
+      // For numerical values & differences, default to highest first (-field)
+      // For text IDs, default to A-Z (field)
+      if (field === 'record_id') {
+        onSortChange(field);
+      } else {
+        onSortChange(`-${field}`);
+      }
+    }
+  };
+
+  const renderSortIndicator = (field) => {
+    if (selectedSort === field) {
+      return <span className="sort-indicator active" title="Ascending"> ▲</span>;
+    }
+    if (selectedSort === `-${field}`) {
+      return <span className="sort-indicator active" title="Descending"> ▼</span>;
+    }
+    return <span className="sort-indicator inactive" title="Click to sort"> ⇅</span>;
+  };
+
   if (loading) {
     return (
       <div className="table-card">
@@ -83,11 +118,35 @@ function DisagreementTable({ results = [], loading = false, onClearFilter }) {
           <thead>
             <tr>
               <th>Reason</th>
-              <th>Record ID</th>
+              <th
+                className="sortable-th"
+                onClick={() => handleHeaderClick('record_id')}
+                title="Sort by Record ID"
+              >
+                Record ID {renderSortIndicator('record_id')}
+              </th>
               <th>Location</th>
-              <th className="text-right">System A Value</th>
-              <th className="text-right">System B Value</th>
-              <th className="text-right">Difference</th>
+              <th
+                className="sortable-th text-right"
+                onClick={() => handleHeaderClick('a_value')}
+                title="Sort by System A Value"
+              >
+                System A Value {renderSortIndicator('a_value')}
+              </th>
+              <th
+                className="sortable-th text-right"
+                onClick={() => handleHeaderClick('b_value')}
+                title="Sort by System B Value"
+              >
+                System B Value {renderSortIndicator('b_value')}
+              </th>
+              <th
+                className="sortable-th text-right"
+                onClick={() => handleHeaderClick('difference')}
+                title="Sort by Difference"
+              >
+                Difference {renderSortIndicator('difference')}
+              </th>
               <th>Audit Details</th>
             </tr>
           </thead>

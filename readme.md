@@ -1,6 +1,6 @@
 # DealerOS – Financial Disagreement Reconciliation Platform
 
-DealerOS is a full-stack financial reconciliation platform built as part of the AdosX Developer Assessment. It compares transactions between two independent record-keeping systems (System A and System B), identifies discrepancies (value mismatches, duplicates, missing entries, orphans, date/location differences, and voided records), enforces strict backend multi-tenant isolation, and presents reconciliation metrics on a modern React dashboard.
+DealerOS is a full-stack financial reconciliation platform . It compares transactions between two independent record-keeping systems (System A and System B), identifies discrepancies (value mismatches, duplicates, missing entries, orphans, date/location differences, and voided records), enforces strict backend multi-tenant isolation, and presents reconciliation metrics on a modern React dashboard.
 
 ---
 

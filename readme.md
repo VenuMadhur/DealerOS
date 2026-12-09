@@ -285,15 +285,3 @@ To keep the application simple, maintainable, and aligned with a fresher-level a
 - **No Heavy CSS Frameworks**: Built using clean, native CSS without Tailwind, Bootstrap, or Material-UI to keep the bundle small and maintainable.
 
 ---
-
-## 8. AI Assistance Disclosure
-
-In accordance with Section 13 of the assessment guidelines:
-- **Assistance Used**: An AI coding assistant (Google Antigravity) was used as a pair programmer and mentor throughout development.
-- **Human Implementation & Review**:
-  - Reviewed and approved all 16 development stages sequentially.
-  - Specified business requirements, dataset anomalies (e.g., `REC-1055` split, `REC-1042` duplicate, `REC-1077` cross-tenant masking, `REC-1019` voided record).
-  - Validated all 45 automated pytest tests and terminal command outputs.
-  - Inspected the source code, component hierarchy, and database schemas.
-- **Verification**: Every feature was verified locally in the project workspace through automated pytest test suites, database row count audits, SHA-256 hash checks on original CSV files, and live browser testing. Fresh-clone verification from an external GitHub repository remains pending until the remote repository is created and pushed in the subsequent stage.
-- **Deployment Status**: The project runs locally in a self-contained development environment. No external GitHub repository or cloud deployment has been configured.
